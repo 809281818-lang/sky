@@ -1,0 +1,30 @@
+/* Minimal CDC ACM configuration for one virtual COM port. */
+
+#define USBD_CDC0_DEV                   0
+#define USBD_CDC0_SUBCLASS              2
+
+#define USBD_CDC0_EP_INT_IN             1
+#define USBD_CDC0_WMAXPACKETSIZE        16
+#define USBD_CDC0_BINTERVAL             2
+#define USBD_CDC0_HS_WMAXPACKETSIZE     16
+#define USBD_CDC0_HS_BINTERVAL          2
+
+#define USBD_CDC0_EP_BULK_IN            2
+#define USBD_CDC0_EP_BULK_OUT           2
+#define USBD_CDC0_WMAXPACKETSIZE1       64
+#define USBD_CDC0_HS_WMAXPACKETSIZE1    512
+#define USBD_CDC0_HS_BINTERVAL1         0
+
+#define USBD_CDC0_CIF_STR_DESC          L"Turntable CDC Ctrl"
+#define USBD_CDC0_DIF_STR_DESC          L"Turntable CDC Data"
+
+#define USBD_CDC0_SEND_BUF_SIZE         128
+#define USBD_CDC0_RECEIVE_BUF_SIZE      128
+
+#define USBD_CDC0_THREAD_STACK_SIZE     512
+#define USBD_CDC0_THREAD_PRIORITY       osPriorityAboveNormal
+
+#define USBD_CDC0_INT_THREAD_STACK_SIZE  USBD_CDC0_THREAD_STACK_SIZE
+#define USBD_CDC0_INT_THREAD_PRIORITY    USBD_CDC0_THREAD_PRIORITY
+#define USBD_CDC0_BULK_THREAD_STACK_SIZE USBD_CDC0_THREAD_STACK_SIZE
+#define USBD_CDC0_BULK_THREAD_PRIORITY   USBD_CDC0_THREAD_PRIORITY

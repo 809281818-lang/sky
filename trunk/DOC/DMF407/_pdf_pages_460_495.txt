@@ -1,0 +1,1857 @@
+
+--- PAGE 460 ---
+  
+ 
+ 
+ 460 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+    g_bldc_motor1.speed = 0; 
+    motor_pwm_s = 0; 
+    g_bldc_motor1.pwm_duty = 0; 
+} 
+ main函数主要初始化基本外设以及 BLDC等等，然后添加上位机通信协议，将实际转速
+数据发送给上位机的通道 1 上进行显示，目标转速数据发送给上位机的通道 2 上进行显示。
+按键判断逻辑： 按下KEY0目标转速加 400RPM， 按下KEY1目标转速减 400RPM， 按下KEY2
+停止电机旋转。 
+24.1.4 下载验证 
+下载代码后， 可以看到LED0在闪烁， 说明程序已经正常在跑了，LCD上显示按键功能、
+占空比以及电机速度信息和显示程序计算的电压、电流等信息，当我们按下KEY0，目标速度
+将增大；按下 KEY1，目标速度将减小；按下 KEY2，电机将停止。目标速度为正数时，电机
+正转， 反之电机反转。 我们再打开PID调试助手 （注意接上串口 1的 USB_TTL连接至电脑），
+选择对应的串口端口，接着勾选通道 1和 2，点击“开始”按钮，即可开始显示波形，如下图
+24.1.3.1，大家可以自己下载程序并点击按键测试效果。 
+ 
+图 24.1.4.1 速度 PID调节效果 
+ 图 24.1.4.1中，橙线代表目标速度，红线代表实际速度，当我们按下 KEY0，目标速度增
+大，橙线先发生变化，而红线（实际速度）会逐渐靠近橙线（目标速度）；按下 KEY1，目标
+速度将减小，曲线的变化同理；按下 KEY2，电机将停止，目标速度将为 0。 
+ 注意：1、本实验需要使用 USB 数据线连接开发板的串口 1 到电脑，并启动电机之后才
+会有波形变化；2、如果发现波形不对，请检查电机接线；3、PID系数并不是通用的，如果
+PID曲线不理想，大家需要根据自己的实际系统去调节。 
+
+
+--- PAGE 461 ---
+  
+ 
+ 
+ 461 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+ 
+图 24.1.4.2 屏幕显示效果 
+  
+
+
+--- PAGE 462 ---
+  
+ 
+ 
+ 462 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+24.2 速度&电流双闭环控制 
+ 要实现速度+电流双闭环控制，只需在速度环的基础上加上电流环部分即可。三相电流的
+采集已经在前面的课程（第 23章）学习过了，所以下面我们直接进入代码实现。 
+24.2.1 硬件设计 
+1、例程功能 
+⚫ 本实验以电机开发板的直流有刷/无刷电机驱动接口 1 为例，基于无刷速度闭环实验，加
+入电流环控制，对电机进行速度环+电流环双闭环控制。 
+⚫ 通过 PID电流环的初始化设置转矩大小，即电流大小。目标电流越大，转矩越大。 
+⚫ 当按键 0按下，就增大目标速度值；当按键1 按下，就减小目标速度值。目标速度的绝对
+值大小决定电机的速度，它的正负决定电机的正反转方向。按下按键 2 则马上停止电机。 
+⚫ 屏幕显示按键功能、 占空比、 目标转速以及实际转速以及显示无刷电机电压、 电流和温度、
+速度等等信息。 
+⚫ 可通过串口 1即 USB_TTL接口连接正点原子 PID调试助手，查看 PID波形。 
+⚫ LED0闪烁指示程序运行。 
+ 
+2、硬件资源 
+1）LED灯：LED0 – PE0 
+2）独立按键 
+    KEY0 – PE2 
+ KEY1 – PE3 
+ KEY2 – PE4 
+3）定时器：  
+ TIM1_CH1：PA8 
+ TIM1_CH2：PA9 
+ TIM1_CH3：PA10 
+   IO：PB13\14\15 
+   使能引脚：SHDN: PF10 
+4）无刷电机 
+5）无刷电机驱动板 
+6）12-60V的 DC 电源 
+7）ADC：ADC1_CH9：PB1 
+         ADC1_CH0：PA0 
+         ADC1_CH8：PB0 
+         ADC1_CH6：PA6 
+         ADC1_CH3：PA3 
+
+--- PAGE 463 ---
+  
+ 
+ 
+ 463 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+3、原理图 
+ 
+图 24.2.1.1 无刷电机接口 1 原理图 
+ 接口涉及的 IO如下。 
+直流无刷驱动板 IO口 
+驱动板 U 相 PA8、PB13 
+驱动板 V 相 PA9、PB14 
+驱动板 W相 PA10、PB15 
+霍尔 U相 PH10 
+霍尔 V相 PH11 
+霍尔 W相 PH12 
+输出使能 PF10 
+电压 PB1 
+温度 PA0 
+电流 U相 PB0 
+电流 V相 PA6 
+电流 W相 PA3 
+表 24.2.1.1 无刷相关 IO口说明 
+ 驱动板和电机的连接方式之前已经介绍过了，驱动板和开发板连接只需要使用排线连接
+即可，实物连接如下。 
+
+
+--- PAGE 464 ---
+  
+ 
+ 
+ 464 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+ 
+图 24.2.1.2 开发板&驱动板连接图 
+24.2.2 程序设计 
+24.2.2.1 无刷电机速度+电流双闭环的配置步骤  
+1）实现电机基本驱动 
+ 实现电机的基础驱动函数，启停、6步换向组合等等 
+2）初始化 ADC 
+ 初始化 ADC通道的 IO，设置 ADC工作方式、DMA等等 
+3）PID闭环控制实现 
+ 实现 PID的初始参数赋值、PID计算等等 
+4）上位机通信协议 
+ 编写上位机通信代码，可在上位机上实时显示当前速度与目标速度的波形变化 
+5）编写中断服务函数 
+ PWM中断用于换向控制、堵转检测等等，添加 PID的周期计算调用 
+
+
+--- PAGE 465 ---
+  
+ 
+ 
+ 465 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+24.2.2.2 程序流程图 
+Aa
+开始
+系统级别的初始化：
+HAL库、系统时钟和
+延时函数初始化
+用户初始化：
+LED灯和按键初始化
+定时器1初始化
+获取键值
+键值是否为0？
+KEY0按下 KEY1按下 KEY2按下
+增加速度设定 减小速度设定 停止旋转 延时
+是否
+是 是 是
+否 否
+否
+获取键值
+延时200ms
+LED0闪烁
+初始化PID
+PID结构体初始值
+ 
+图 24.2.2.2.1 无刷电机速度+电流双闭环控制流程图 
+24.2.2.3 程序解析 
+这里我们只讲解核心代码，定时器及ADC的相关程序都和之前一致，这里就不重复列出
+了，速度+电流双闭环的 PID参数的定义有不同。实际内容如下所示。 
+/* PID 相关参数 */ 
+ 
+#define  C_KP      2.00f             /* P 参数 */ 
+#define  C_KI      0.20f             /* I 参数 */ 
+#define  C_KD      0.01f             /* D 参数 */ 
+ 
+#define  S_KP      0.00800f          /* P 参数 */ 
+#define  S_KI      0.00025f          /* I 参数 */ 
+#define  S_KD      0.00020f          /* D 参数 */ 
+#define SMAPLSE_PID_SPEED  40      /* 采样率 单位ms */ 
+其中 C_KP，C_KI，C_KD 为电流环的 PID 参数，S_KP，S_KI，S_KD 为速度环的 PID
+参数，PID的计算过程和之前的一致，这里就不贴出来了，大家感兴趣可以打开源码查看。重
+点内容放在定时器中断回调函数中，在bldc_tim.c中实现，贴出的程序删除了部分换向相关的
+代码避免篇幅太长，中断回调函数内容如下： 
+void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) 
+{ 
+    uint8_t i; 
+
+--- PAGE 466 ---
+  
+ 
+ 
+ 466 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+    uint8_t bldc_dir=0; 
+    static uint8_t times_count=0;         /* 定时器时间记录 */ 
+    int16_t temp_speed=0;                 /* 临时速度存储 */ 
+    if(htim->Instance == ATIM_TIMX_PWM)  /* 55us */ 
+    { 
+        if(g_bldc_motor1.run_flag == RUN) 
+        { 
+            … … 
+            /*********************** 速度计算 **********************/ 
+            g_bldc_motor1.count_j++;                 /* 计算速度专用计数值 */ 
+            g_bldc_motor1.hall_sta_edge =  
+     uemf_edge(g_bldc_motor1.hall_single_sta); 
+            if(g_bldc_motor1.hall_sta_edge == 0)     /*统计单个霍尔信号的高电平时间*/ 
+            { 
+                /* 计算速度 */ 
+                if(g_bldc_motor1.dir == CW) 
+                    temp_speed = (SPEED_COEFF/g_bldc_motor1.count_j); 
+                else 
+                    temp_speed = -(SPEED_COEFF/g_bldc_motor1.count_j); 
+                FirstOrderRC_LPF(g_bldc_motor1.speed,temp_speed,0.2379); 
+                g_bldc_motor1.no_single = 0; 
+                g_bldc_motor1.count_j = 0; 
+            } 
+            if(g_bldc_motor1.hall_sta_edge == 1) 
+            { 
+                g_bldc_motor1.no_single = 0; 
+                g_bldc_motor1.count_j = 0; 
+            } 
+            if(g_bldc_motor1.hall_sta_edge == 2)      /* 霍尔值一直不变代表未换向 */ 
+            { 
+                g_bldc_motor1.no_single++;           /* 不换相时间累计*/ 
+                if(g_bldc_motor1.no_single > 15000) 
+                { 
+                    g_bldc_motor1.no_single = 0; 
+                    g_bldc_motor1.speed = 0;          /* 超时换向 判定为停止 */ 
+                } 
+            } 
+            /******************* 位置记录以及堵转标记 **************/ 
+            if(g_bldc_motor1.step_last != g_bldc_motor1.step_sta) 
+            { 
+                g_bldc_motor1.hall_keep_t = 0; 
+                bldc_dir = check_hall_dir(&g_bldc_motor1); 
+                if(bldc_dir == CCW) 
+                { 
+                    g_bldc_motor1.pos -=1; 
+                } 
+                else if(bldc_dir == CW) 
+                { 
+                    g_bldc_motor1.pos +=1; 
+                } 
+                g_bldc_motor1.step_last = g_bldc_motor1.step_sta; 
+            } 
+            else if(g_bldc_motor1.run_flag == RUN)       /* 运行且霍尔保持时 */ 
+            { 
+                g_bldc_motor1.hall_keep_t++;            /* 换向一次所需计数值*/ 
+                if(g_bldc_motor1.hall_keep_t > 15000)  /* 堵转 */ 
+                { 
+                    g_bldc_motor1.hall_keep_t = 0; 
+#if LOCK_TAC 
+                    stop_motor1(); 
+                    g_bldc_motor1.run_flag = STOP;;     /* 标记停机 */ 
+                    g_bldc_motor1.pwm_duty = 0; 
+#endif 
+                    g_bldc_motor1.locked_rotor = 1;        /* 标记堵转 */ 
+
+--- PAGE 467 ---
+  
+ 
+ 
+ 467 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+                } 
+            } 
+        /********************* PID 控制 **********************/ 
+        if(g_bldc_motor1.run_flag == RUN)    /*进入PID 闭环控制*/ 
+        { 
+            pid_c_count++; 
+            pid_s_count++; 
+ 
+            if(pid_s_count > 2) 
+            { 
+/* 开启上位机调试 在PID 执行之前对调节数值进行预先判断 */ 
+#if DEBUG_ENABLE  
+     /* 控制目标调节范围(3000~-3000)并且最大步进值不超过6000 RPM */ 
+                debug_set_point_range(3000,-3000,6000);    
+                debug_data_temp = *user_setpoint; 
+                if(*user_setpoint < 0)                /* 上位机指令切换旋转方向 */ 
+                { 
+                    /* 为简化控制逻辑 只以电机状态作为判依据（同步）*/ 
+                    if(g_bldc_motor1.speed == 0) 
+                    { 
+                        g_bldc_motor1.dir = CCW; 
+                    } 
+                    else if(g_bldc_motor1.dir == CW &&g_bldc_motor1.speed != 0) 
+                    { 
+                        *user_setpoint = 0; 
+                    } 
+                } 
+                else if(*user_setpoint > 0) 
+                { 
+                    if(g_bldc_motor1.speed == 0) 
+                    { 
+                        g_bldc_motor1.dir = CW; 
+                    } 
+                    else if(g_bldc_motor1.dir == CCW&&g_bldc_motor1.speed != 0) 
+                        *user_setpoint = 0; 
+                    } 
+                } 
+#endif 
+             /******************* PID 计算 ********************/ 
+                temp_pwm1 = increment_pid_ctrl(&g_speed_pid,g_bldc_motor1.speed); 
+                FirstOrderRC_LPF(motor_pwm_s,temp_pwm1,0.085); 
+                if(motor_pwm_s < 0) 
+                { 
+                    motor_pwm_sl = -motor_pwm_s; 
+                } 
+                else 
+                { 
+                    motor_pwm_sl = motor_pwm_s; 
+                } 
+ 
+                *user_setpoint = debug_data_temp;    /* 重新保持上位机指令要求 */ 
+                pid_s_count = 0; 
+            } 
+ 
+            if(pid_c_count > 1)                       /* 电流环 */ 
+            { 
+                /* 换向尖峰电流大于设定的电流值将导致PID 调节转至电流环调节 */ 
+                if(adc_amp_bus > (g_current_pid.SetPoint - 20)) 
+                { 
+                    cf_count++;                       /* 滤除换向尖峰电流的影响 */ 
+                    if(cf_count > 4) 
+                    { 
+                        cf_count = 0; 
+                        temp_pwm2 =  
+      increment_pid_ctrl(&g_current_pid,adc_amp_bus); 
+
+--- PAGE 468 ---
+  
+ 
+ 
+ 468 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+                        FirstOrderRC_LPF(motor_pwm_c,temp_pwm2,0.085); 
+                    } 
+                } 
+                else 
+                { 
+                    cf_count = 0; 
+                    temp_pwm2 = increment_pid_ctrl(&g_current_pid,adc_amp_bus); 
+                    FirstOrderRC_LPF(motor_pwm_c,temp_pwm2,0.085); 
+                } 
+                pid_c_count = 0; 
+            } 
+            /* 电流环输出值大于速度环输出则使用速度环调节 */ 
+            if(motor_pwm_c > motor_pwm_sl) 
+            { 
+                g_bldc_motor1.pwm_duty = motor_pwm_sl; 
+                if(motor_pwm_s < 0)                      /* 正反转积分控制 */ 
+                    g_current_pid.Ui = -g_speed_pid.Ui; 
+                else 
+                    g_current_pid.Ui = g_speed_pid.Ui; 
+            } 
+            else  /* 速度环输出值大于电流环输出则使用电流环调节 */ 
+            { 
+                g_bldc_motor1.pwm_duty = motor_pwm_c; 
+                if(motor_pwm_s < 0) 
+                    g_speed_pid.Ui = -g_current_pid.Ui; 
+                else 
+                    g_speed_pid.Ui = g_current_pid.Ui; 
+            } 
+        } 
+        } 
+    } 
+    if(htim->Instance == TIM6) 
+    { 
+        /***************** 采集电机停机状态下的偏置电压 *****************/ 
+        times_count++; 
+        if(g_bldc_motor1.run_flag == STOP) 
+        { 
+            uint8_t i; 
+            uint32_t avg[3] = {0,0,0}; 
+        /* 得到还未开始运动时三相的基准电压 */ 
+            adc_amp_offset[0][adc_amp_offset_p] = g_adc_val[2];      
+            adc_amp_offset[1][adc_amp_offset_p] = g_adc_val[3]; 
+            adc_amp_offset[2][adc_amp_offset_p] = g_adc_val[4]; 
+ 
+            adc_amp_offset_p++; 
+    /* 最大采集ADC_AMP_OFFSET_TIMES 次，超过即从0开始继续采集 */ 
+            NUM_CLEAR(adc_amp_offset_p,ADC_AMP_OFFSET_TIMES);   
+    /* 将采集的每个通道值累加 */      
+            for(i = 0; i < ADC_AMP_OFFSET_TIMES; i++)                
+            { 
+                avg[0] += adc_amp_offset[0][i]; 
+                avg[1] += adc_amp_offset[1][i]; 
+                avg[2] += adc_amp_offset[2][i]; 
+            } 
+            for(i = 0; i < 3; i++)           /* 取平均即软件滤波 */ 
+            { 
+                avg[i] /= ADC_AMP_OFFSET_TIMES; 
+                adc_amp_offset[i][ADC_AMP_OFFSET_TIMES] = avg[i];    
+            } 
+        } 
+        /****************** 定时判断电机是否发生堵塞 ********************/ 
+        if(times_count == SMAPLSE_PID_SPEED) 
+        { 
+ 
+            if(g_bldc_motor1.locked_rotor == 1)    /* 堵转处理*/ 
+
+--- PAGE 469 ---
+  
+ 
+ 
+ 469 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+            { 
+                clc++; 
+                if(clc > 50)                         /* 延迟2s 后重新启动 */ 
+                { 
+#if DEBUG_ENABLE /*开启调试*/ 
+                    debug_send_motorstate(RUN_STATE);   /* 电机运行*/ 
+#endif 
+                    clc = 0; 
+                    pid_init(); 
+                    stop_motor1(); 
+                    g_speed_pid.SetPoint = 400.0;        /* 400PRM */ 
+                    g_bldc_motor1.pwm_duty = 500;        /* 加速启动速度 */ 
+                    g_bldc_motor1.run_flag = RUN;        /* 开启运行 */ 
+                    start_motor1();                       /* 运行电机 */ 
+                    g_bldc_motor1.locked_rotor = 0; 
+                } 
+            } 
+ 
+            times_count = 0; 
+        } 
+ 
+    } 
+} 
+ 在定时器 1 中断里首先优先进行电流环的 PID 计算，这里需要进行滤波，避免换向尖峰
+对 PID 的影响，接着通过霍尔跳变数量计算电机转速，经过计数分频，进入速度环 PID 计算
+函数，带入上述计算的速度，得到速度环计算出的 PWM 输出值，然后将两个环的输出做比
+较，如果电流环较大则使用速度环输出，否则使用电流环输出，最终赋值到定时器，在下一次
+中断时使用新的 PWM用于驱动无刷电机。这里我们还在中断中加上了堵转处理， 当电机因意
+外或过流导致停机时，当堵转时间超过 2s，此时会重新初始化 PID并以 400RPM的初始速度
+重新开启电机旋转。接着看来先下主函数 main.c内容如下。 
+int main(void) 
+{ 
+    uint16_t adc_vbus,adc_temp; 
+    uint8_t debug_cmd=0; 
+    float current_lpf[4]= {0.0f}; 
+    uint8_t key,t; 
+    char buf[32]; 
+    float current[3]= {0.0f}; 
+    uint16_t strar_sf=0;//启动速度标识 
+    int16_t speed_diplay=0; 
+    float User_SetPoint_temp=0.0; 
+ 
+    HAL_Init();                               /* 初始化HAL 库 */ 
+    sys_stm32_clock_init(336, 8, 2, 7);    /* 设置时钟,168Mhz */ 
+    delay_init(168);                          /* 延时初始化 */ 
+    usart_init(115200);                       /* 串口初始化为115200 */ 
+    led_init();                               /* 初始化LED */ 
+    key_init();                               /* 初始化按键 */ 
+    lcd_init();                               /* 初始化LCD */ 
+    bldc_init(168000/18-1,0); 
+    bldc_ctrl(MOTOR_1,CCW,0);       /* 初始无刷电机接口1 速度 */ 
+    pid_init(); 
+    g_point_color = WHITE; 
+    g_back_color  = BLACK; 
+    lcd_show_string(10,10,200,16,16,"BLDC Motor Test",g_point_color); 
+    lcd_show_string(10,30,200,16,16,"KEY0:Step++",g_point_color); 
+    lcd_show_string(10,50,200,16,16,"KEY1:Step--",g_point_color); 
+    lcd_show_string(10,70,200,16,16,"KEY2:Stop",g_point_color); 
+    adc_nch_dma_init(); 
+ 
+#if DEBUG_ENABLE  /* 开启调试 */ 
+    debug_init(); /* PID 调试初始化 */ 
+
+--- PAGE 470 ---
+  
+ 
+ 
+ 470 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+    debug_send_motorcode(BLDC_MOTOR );/* 直流电机 */ 
+    debug_send_motorstate(IDLE_STATE);/* 电机空闲 */ 
+    /* 初始化同步数据（选择第x 组PIDX,目标速度地址,P,I,D 参数）到上位机 */ 
+debug_send_initdata(TYPE_PID1,User_SetPoint,C_KP,C_KI,C_KD); 
+/* 位置环PID 参数（PID1） */ 
+debug_send_initdata(TYPE_PID2,User_SetPoint,S_KP,S_KI,S_KD); 
+/* 速度环PID 参数（PID2） */ 
+#endif 
+    while (1) 
+    { 
+        t++; 
+        if(t % 20 == 0) 
+        { 
+             sprintf(buf,"PWM_Duty:%.1f%%  ", 
+(float)((g_bldc_motor1.pwm_duty/MAX_PWM_DUTY)*100));   
+            lcd_show_string(10,110,200,16,16,buf,g_point_color); 
+ 
+            user_setpoint_temp = (*user_setpoint); 
+            speed_diplay = g_bldc_motor1.speed; 
+/* 显示设置速度 */ 
+            sprintf(buf,"SetSpeed:%4d   ",(int16_t)user_setpoint_temp);                                  
+            lcd_show_string(10,110,200,16,16,buf,g_point_color); 
+/* 显示转速 */ 
+            sprintf(buf,"M1 speed:%4d   ",speed_diplay);                                                 
+            lcd_show_string(10,130,200,16,16,buf,g_point_color); 
+/* 显示位置变化 */ 
+            sprintf(buf,"M1 pos:%4d",g_bldc_motor1.pos);                                                 
+            lcd_show_string(10,150,200,16,16,buf,g_point_color); 
+            sprintf(buf,"PWM_Duty:%.1f%%  ", 
+(float)((g_bldc_motor1.pwm_duty/(float)MAX_PWM_DUTY)*100)); 
+/* 显示控制PWM 占空比 */ 
+            lcd_show_string(10,170,200,16,16,buf,g_point_color); 
+ 
+ 
+            sprintf(buf,"Power:%.3fV ",g_adc_value[0]*ADC2VBUS); 
+            lcd_show_string(10,190,200,16,16,buf,g_point_color); 
+            sprintf(buf,"Temp:%.1fC ",get_temp(g_adc_value[1])); 
+            lcd_show_string(10,210,200,16,16,buf,g_point_color); 
+            LED0_TOGGLE();            /* LED0(红灯) 翻转 */ 
+            /* 三相电流计算 */ 
+            current[0] = adc_amp_un[0]* ADC2CURT;/*U*/ 
+            current[1] = adc_amp_un[1]* ADC2CURT;/*V*/ 
+            current[2] = adc_amp_un[2]* ADC2CURT;/*W*/ 
+ 
+            /*一阶数字滤波 滤波系数0.1 用于显示*/ 
+            FirstOrderRC_LPF(current_lpf[0],current[0],0.1f); 
+            FirstOrderRC_LPF(current_lpf[1],current[1],0.1f); 
+            FirstOrderRC_LPF(current_lpf[2],current[2],0.1f); 
+            FirstOrderRC_LPF(current_lpf[3],adc_amp_bus,0.1f); 
+            if(g_bldc_motor1.run_flag == STOP)               /* 停机的电流显示 */ 
+            { 
+                current_lpf[0]=0; 
+                current_lpf[1]=0; 
+                current_lpf[2]=0; 
+                current_lpf[3]=0; 
+            } 
+             
+            sprintf(buf,"Amp U:%.3fmA ",(float)current_lpf[0]); 
+            lcd_show_string(10,230,200,16,16,buf,g_point_color); 
+            sprintf(buf,"Amp V:%.3fmA ",(float)current_lpf[1]); 
+            lcd_show_string(10,250,200,16,16,buf,g_point_color); 
+            sprintf(buf,"Amp W:%.3fmA ",(float)current_lpf[2]); 
+            lcd_show_string(10,270,200,16,16,buf,g_point_color); 
+            sprintf(buf,"Amp Bus:%.3fmA ",(float)adc_amp_bus); 
+
+--- PAGE 471 ---
+  
+ 
+ 
+ 471 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+            lcd_show_string(10,290,200,16,16,buf,g_point_color); 
+        } 
+ 
+        key = key_scan(0); 
+        if(key == KEY0_PRES)                               /* 按下KEY0 目标速度值++*/ 
+        { 
+            g_bldc_motor1.run_flag = RUN;                   /* 开启运行 */ 
+            start_motor1();                                   /* 开启运行 */ 
+ 
+            if(g_bldc_motor1.dir == CCW && *user_setpoint == 0) /* 切换方向条件*/ 
+            { 
+                g_bldc_motor1.dir = CW;  
+            } 
+            *user_setpoint += 400;                           /* 逆时针旋转下递增 */ 
+            if(*user_setpoint >= 3000)                   /* 最高不超过3000PRM */ 
+                *user_setpoint = 3000; 
+            if(*user_setpoint == 0) 
+            { 
+                pid_init();                                  /* 初始化PID */ 
+                g_bldc_motor1.run_flag = STOP;           /* 标记停机 */ 
+                stop_motor1();                               /* 停机 */ 
+                g_bldc_motor1.speed = 0; 
+                motor_pwm_s = 0; 
+                g_bldc_motor1.pwm_duty = 0; 
+            } 
+            debug_data_temp = *user_setpoint; 
+        } 
+        else if(key == KEY1_PRES)                          /* 按下KEY1 目标速度值--*/ 
+        { 
+            g_bldc_motor1.run_flag = RUN;                   /* 开启运行 */ 
+            start_motor1();                                  /* 运行电机 */ 
+            /* 切换方向条件 */ 
+            if(g_bldc_motor1.dir == CW && *user_setpoint == 0) 
+            { 
+                g_bldc_motor1.dir = CCW; 
+            } 
+            *user_setpoint -= 400;                           /* 逆时针旋转下递增 */ 
+            if(*user_setpoint <= -3000)                   /* 最高不超过300PRM */ 
+                *user_setpoint = -3000; 
+            if(*user_setpoint == 0) 
+            { 
+                pid_init();                                  /* 初始化PID */ 
+                g_bldc_motor1.run_flag = STOP;             /* 标记停机 */ 
+                stop_motor1();                                /* 停机 */ 
+                g_bldc_motor1.speed = 0; 
+                motor_pwm_s = 0; 
+                g_bldc_motor1.pwm_duty = 0; 
+            } 
+ 
+            debug_data_temp = *user_setpoint; 
+        } 
+        else if(key == KEY2_PRES)                               /* 按下KEY2 关闭电机 */ 
+        { 
+            bldc_speed_stop(); 
+        } 
+ 
+#if DEBUG_ENABLE 
+        /* Debug 发送部分 */ 
+        /* 主要显示参数 */ 
+        debug_send_valtage(adc_vbus * ADC2VBUS);    /* 发送电压 */ 
+        debug_send_speed(g_bldc_motor1.speed);     /* 发送速度 */ 
+        debug_send_distance((uint64_t)(g_bldc_motor1.sum_pos)); /* 发送总圈数 */ 
+        debug_send_temp(50,get_temp(adc_temp));/* 发送电机温度、驱动板温度 */ 
+
+--- PAGE 472 ---
+  
+ 
+ 
+ 472 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+        debug_send_current((float)(current_lpf[0]/1000),(float)(current_lpf[0]/ 
+1000),(float)(current_lpf[0]/1000));/* 发送电流 */ 
+/* 选择通道1 发送实际速度 */ 
+        debug_send_wave_data(1,(int16_t)g_bldc_motor1.speed); 
+/* 选择通道2 发送目标速度 */ 
+        debug_send_wave_data(2,(int16_t)*user_setpoint);      
+/* 选择通道3 发送实际电流U */            
+        debug_send_wave_data(3,current_lpf[0]);     
+/* 选择通道4 发送实际电流V */                      
+        debug_send_wave_data(4,current_lpf[1]);       
+/* 选择通道5 发送实际电流W */                    
+        debug_send_wave_data(5,current_lpf[2]);   
+/* 选择通道7 发送实际电流 */                        
+        debug_send_wave_data(7,current_lpf[3]);          
+/* 选择通道8 发送目标电流 */                 
+        debug_send_wave_data(8,g_current_pid.SetPoint);                  
+        /* Debug 接收部分 */ 
+        debug_receive_pid(TYPE_PID1,(float*)&g_current_pid.Proportion,  
+/* 查询接收PID 助手的PID1 参数 */ 
+        (float*)&g_current_pid.Integral,(float*)&g_current_pid.Derivative); 
+        debug_receive_pid(TYPE_PID2,(float*)&g_speed_pid.Proportion,  
+/* 查询接收PID 助手的PID2 参数 */ 
+        (float*)&g_speed_pid.Integral,(float*)&g_speed_pid.Derivative); 
+        debug_cmd=debug_receive_ctrl_code();/* 读取命令 */ 
+        if(debug_cmd==HALT_CODE)/* 停机 */ 
+        { 
+            stop_motor1(); 
+            pid_init(); 
+            g_bldc_motor1.run_flag=STOP;  /* 标记停机 */ 
+            g_bldc_motor1.pwm_duty=0; 
+        } 
+        else if(debug_cmd==RUN_CODE)   /* 运行 */ 
+        { 
+            g_bldc_motor1.run_flag=RUN;  /* 运行标记 */ 
+            *user_setpoint=400;    /* 自动设置目标 */ 
+            debug_data_temp=*user_setpoint; 
+            start_motor1();     /* 启动电机 */ 
+            debug_send_motorstate(RUN_STATE);/* 电机运行 */ 
+        } 
+        else if (debug_cmd==BREAKED)   /* 刹车（电机停止 点击电机运行才可解除）*/ 
+        { 
+            *user_setpoint=0;     /* 减速直至0*/ 
+            debug_send_motorstate(BREAKED_STATE);/*电机刹车*/ 
+        } 
+#endif 
+ 
+        delay_ms(10); 
+    } 
+} 
+ 
+void bldc_speed_stop(void) 
+{ 
+    pid_init(); 
+    g_bldc_motor1.run_flag = STOP;  /* 标记停机 */ 
+    stop_motor1();                   /* 停机 */ 
+    g_bldc_motor1.speed = 0; 
+    motor_pwm_s = 0; 
+    g_bldc_motor1.pwm_duty = 0; 
+} 
+ main函数主要初始化基本外设以及 BLDC等等，然后添加上位机通信协议，将实际转速
+数据、目标转速数据、实际电流、目标电流分别发送给上位机的通道 1、2、7、8 上进行显示。
+按键判断逻辑： 按下KEY0目标转速加 400RPM， 按下KEY1目标转速减 400RPM， 按下KEY2
+
+--- PAGE 473 ---
+  
+ 
+ 
+ 473 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+停止电机旋转 
+24.2.3 下载验证 
+下载代码后， 可以看到LED0在闪烁， 说明程序已经正常在跑了，LCD上显示按键功能、
+占空比以及电机速度信息和显示程序计算的电压、电流等信息，当我们按下KEY0，目标速度
+将增大；按下 KEY1，目标速度将减小；按下 KEY2，电机将停止。目标速度为正数时，电机
+正转， 反之电机反转。 我们再打开PID调试助手 （注意接上串口 1的 USB_TTL连接至电脑），
+选择对应的串口端口，接着勾选通道 1和 2 以及通道 7和 8，点击“开始”按钮，即可开始显
+示波形。大家可以使用手给电机增加点负载，可以明显感觉到电机一开始会因为负载增加速
+度减慢，后续逐渐加速上去直至和目标速度一致，如下图 24.2.3.1，大家可以自己下载程序并
+点击按键测试效果。 
+ 
+图 24.2.3.1 PID调节效果 
+图 24.2.3.1中，橙线代表目标速度，红线代表实际速度，紫线代表实际母线电流，粉线
+代表目标电流（由于 PID初始化时已经设定了电流环的目标值，所以粉线为直线） ，当我们
+按下 KEY0，目标速度增大，橙线先发生变化，而红线（实际速度）会逐渐靠近橙线（目标
+速度）；可以看到紫线（实际电流）并未靠近粉线（目标电流） ，是由于代码中将两个环的输
+出做比较，如果电流环较大则使用速度环输出，否则使用电流环输出导致的。当我们手动给
+电机加负载，就能明显看到实际电流会在目标电流附近波动；按下 KEY1，目标速度将减
+小，曲线的变化同理；按下 KEY2，电机将停止，目标速度将为 0。 
+ 注意：1、电流环的波形存在小幅振荡属于正常现象，如果希望波形更稳定，可以适当
+地调整 PID系数以及增大滤波次数；2、滤波次数越多则系统的响应越慢，大家需要在系统
+的响应速度和稳定性之间寻找平衡点；3、PID系数并不是通用的，如果 PID曲线不理想，
+大家需要根据自己的实际系统去调节。 
+  
+
+
+--- PAGE 474 ---
+  
+ 
+ 
+ 474 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+第 25 章 直流无刷电机无感控制 
+ 
+ 前面的课程我们学习了无刷电机的有感控制，即通过霍尔传感器检测转子位置，实现六
+步换相，从而使无刷电机旋转起来。本章我们开始来学习无感控制，即不通过位置传感器实现
+无刷电机的基本驱动。 
+本章分为如下几个小节： 
+25.1 直流无刷电机的无感驱动介绍 
+25.2 硬件设计 
+25.3 程序设计 
+25.4 下载验证 
+ 
+ 
+25.1 直流无刷电机的无感驱动介绍 
+ 如前面有感控制 21.3 小节所述，无刷直流电机的工作原理必须有转子磁场位置的信息，
+以控制逆变器功率器件的开/关实现绕组的换相。例如，三相六状态运行的无刷电机在内部安
+放三个转子位置传感器确定六个换相点时刻。传统的无刷直流电机转子位置信息是采用机电
+式或电子式传感器直接检测，如霍尔传感器、光电传感器等，然而，在实际应用中发现，在电
+机内部安放转子位置传感器有以下问题: 
+1) 在某些高温、低温、高振动、潮湿、污浊空气和高干扰等恶劣的工作环境下由于位置传感
+器的存在使系统的可靠性降低。 
+2) 位置传感器电气连接线多，不便于安装，而且易引入电磁干扰。 
+3) 传感器的安装精度直接影响电机运行性能。特别是在多极电机安装精度难以保证 
+4) 位置传感器占用电机结构空间，限制了电机的小型化。 
+ 所以无传感器驱动的方式已成为一个新的技术发展方向，虽然无传感器的方式会降低控
+制精度，但好处是使系统能够在恶劣的工作环境下可靠运行，同时使电机的结构变得简单，体
+积减小、安装更方便、成本降低。 
+ 无感检测的主要方法有：反电动势过零点检测方法、反电动势积分范有电压比较法、反电
+动势积分及领相环法、续流二极管法、反电动势三次谱波检测法、感侧量法、C(0) 函数法、扩
+展卡尔曼滤波法、状态观测器法等。 
+ 这里我们主要使用反电动势过零点检测方法。它的主要核心就是通过检测定子绕组的反
+电动势过零点来判断转子当前的位置。 与有霍尔的方案相比， 最明显的优点就是降低了成本、
+减小了体积。并且电机引线仅 8 根变为 3 根，使接线调试都大为简化。另外，霍尔传感器容
+易受到温度和磁场等外界环境的影响，故障率较高。因此，无霍尔 BLDC 得到越来越多的应
+用，在很多场合正逐步取代有霍尔 BLDC。介绍三相 BLDC 电机的无霍尔控制理论。根据特定
+的应用场合，具体的实现方法会有所不同。 
+25.1.1 反电动势法控制 BLDC 电机的原理 
+三相六状态 120°通电方式运行的无刷电机在任意时刻总是两相通电工作， 另相绕组是浮
+地不导通的。这时候非导通绕组的端电压(从绕组端部到直流地之间)或相电压(从绕组端部到
+三相绕组中心点之间 )就反映出该相绕组的感应电动势 （BEMF，BackElectromotiveForce）。
+BLDC 电机的 BEMF 波形随转子的位置和速度变化，整体上呈现为梯形。 
+图 25.1.1.1 给出了电机旋转一个电周期中电流和反电电势的波形，其中实线代表电流，
+虚线代表反电动势，横坐标为电机旋转的电气角度，根据 BLDC 的“六步换向”控制理论，
+我们知道在任意时刻三相 BLDC 另有两相通电， 另一相开路， 三相两两导通， 共有6种组合，
+以一定的顺序每 60°变化一次，这样产生旋转的磁场，拉动永磁体转子跟着转动。这里的 60°
+指的是电气角度，一个电周期可能并不是对应一个完整的转子机械转动周期。完成一圈机械
+转动要重复的电周期数取决于转子的磁极对数。每对转子磁极需要完成一个电周期，因此，电
+周期数/转数等于转子磁极对数。 
+
+--- PAGE 475 ---
+  
+ 
+ 
+ 475 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+ 
+ 
+图 25.1.1.1 电流和反电动势波形 
+控制 BLDC 的关键就是确定换相的时刻。由上图可以看出，在每两个换相点的中间都对
+应一个反电动势的磁极改变的点，即反电点势从正变化为负或者从负变化为正的点，称为过
+零点。利用反电动势的这个特性，只要能够准确检测出反电动势的过零点，将其延迟 30°，
+即为需要换相的时刻。 
+25.1.2 反电动势的检测方法 
+从图 25.1.1.1 中可以看到每次的反电动势过零点都发生在不通电的那一相。例如图
+25.1.1.1中第一个 60°内，A相电流为正，B 相电流为负，C 相电流为零，这说明电机 AB相
+通电，电流从 A 相流入 B相，C相为开路。反电动势的过零点正好出现在 C相。而且由于 C
+相不通电，没有电流，其相电压就与反电动势有直接的对应关系。  
+在众多检测转子的位置方法中，反电动势检测法最为成熟、应用最广泛的方法，该方法简
+单可靠、容易实现，但是这种方法也存在一些缺点： 
+1、 低速或转子静止时不适用，这是所有反电动势法的共同缺点。 
+2、 电压比较器对被检测信号中的毛刺、噪声非常敏感等等。 
+  不过目前反电动势过零点检测方法依旧是当前无感控制中应用最为成熟的一种技术，我
+们例程同样也是使用的该技术实现的无感驱动。说了这么多，那我们应该如何检测过零点呢？
+又如何通过过零信号判断当前转子位置呢？接下来我们一步一步来解答。 
+25.1.3 比较器模式采样过零信号 
+ 由于 BLDC电机的 Y形连接，三相都接到公共的中性点，相电压无法直接测量。只能测
+量各相的端电压，通常将非通电绕组的端电压用于无传感器控制时，称为端电压法，即各相对
+地的电压，然后与中性点电压比较，当端电压从大于中性点电压变为小于中性点电压，或者从
+小于中性点电压变为大于中性点电压，即为过零点。如图所示。 
+
+
+--- PAGE 476 ---
+  
+ 
+ 
+ 476 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+ 
+图 25.1.3.1.检测反电动势过零点 
+但是一般的 BLDC 电机都没有中性点的外接引线，所以无法直接测量中性点电压。解决
+这个问题最直接的办法就是重构一个"虚拟中性点” ，通过将三相绕组分别通过阻值相等的电
+压连接到一个公共点而成，这个公共点就是虚拟中性点，如图25.1.3.1( B )所示。将中性点信
+号和 UVW 信号通过比较器进行比较就可以获得过零信号。由于使用比较器进行外部硬件比
+较的方式较为稳定，因此得到广泛应用。 
+ 
+图 25.1.3.2 实际过零信号原理图 
+图 25.1.3.2是我们无刷驱动板的比较器采样过零信号的电路，我们以 U 相来说明：U相
+反向电动势和中性点信号通过 U8B 比较器输出过零点信号 ZERO_U。 
+25.1.4 闭环的建立 
+每一相的反电动势都有两种过零情况：从正变为负和从负变为正。三相共有六种过零情
+况对应六种换相状态，并且这种对应关系是固定不变的。所以我们可以将这个对应关系写入
+一个表中，程序中每检测到一个过零点，就通过查表来决定相应IO输出状态，控制下一步哪
+
+
+--- PAGE 477 ---
+  
+ 
+ 
+ 477 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+两相通电；然后切换到当前断开相继续检测反电动势过零点，如此循环，直至建立稳定的闭
+环。下图为我们店铺无刷电机的过零信号组合所对应的绕组导通情况真值表： 
+方向 ZERO
+W 
+ZERO
+V 
+ZERO
+U U+ U- V+ V- W+ W- 顺序 
+正转 
+0 0 1 打开 关闭 关闭 打开 关闭 关闭 ↑ 
+0 1 1 打开 关闭 关闭 关闭 关闭 打开 ↑ 
+0 1 0 关闭 关闭 打开 关闭 关闭 打开 ↑ 
+1 1 0 关闭 打开 打开 关闭 关闭 关闭 ↑ 
+1 0 0 关闭 打开 关闭 关闭 打开 关闭 ↑ 
+1 0 1 关闭 关闭 关闭 打开 打开 关闭 ↑ 
+ 
+反转 
+0 1 0 关闭 打开 打开 关闭 关闭 关闭 ↓ 
+1 1 0 关闭 打开 关闭 关闭 打开 关闭 ↓ 
+1 0 0 关闭 关闭 关闭 打开 打开 关闭 ↓ 
+1 0 1 打开 关闭 关闭 打开 关闭 关闭 ↓ 
+0 0 1 打开 关闭 关闭 关闭 关闭 打开 ↓ 
+0 1 1 关闭 关闭 打开 关闭 关闭 打开 ↓ 
+表 25.1.4.1 过零信组合对应的绕组导通情况 
+理论上，过零点总是超前换相点 30°电角度。因此在检测到过零点后，要先延迟 30°电
+角度再换相。但是在闭环调速过程中，电机旋转一个电气周期的时间不是固定不变的，因此无
+法预测在检测到过零点后接下来的这 30°电角度是多长时间。那么在检测到过零点之后，怎
+样决定延时时间呢？ 
+虽然无法预测接下来的 30°电角度是多长，但是刚刚过去的上一个换相周期，即两个换
+相点之间 60°电角度的长度是可以测量的。于是可以采用近似的办法，用上一个换相周期，
+即 60°电角度的时间减半，作为接下来的30°电角度延时时间。这种办法是可行的，因为电
+机的转速是渐变的，相邻两个换相周期的时间相差不会很大。 
+由于定子绕组的反电动势与电机的转速成正比，所以电机在静止时反电动势为零或低速
+时反电动势很小，此时无法根据反电动势信号确定转子磁极的位置，因此反电动势法需要采
+用特殊起动技术，从静止开始加速，直至转速足够大，当反电势能检测到过零信号时，再切换
+至无刷直流电机运行状态。这个过程称为“三段式”起动，主要包括转子预定位、加速和运行
+状态切换三个阶段。 这样既可以使电机转向可控,又可以保证电机达到一定转速后再进行切换，
+保证了起动的可靠性。下面就让我们介绍 BLDC方波启动技术。 
+25.1.5 BLDC方波启动技术 
+25.1.5.1电机转子预定位 
+要保证无刷直流电机能够正常起动，首先要确定转子在静止时的位置。在轻载条件下，对
+于具有梯形反电势波形的无刷直流电机来说，一般采用磁制动转子定位方式。系统起动时，任
+意给定一组触发脉冲，在气隙中形成一个幅值恒定、方向不变的磁通，只要保证其幅值足够
+大，那么这一磁通就能在一定时间内将电机转子强行定位这个方向上。在应用中，可以在任意
+一组绕组上通电一定时间，其中预定位的 PWM 占空比和预定位时间的长短设定值可由具体
+电机特性和负载决定，在实际应用中调试而得。在预定位成功后，转子在起动前可达到预定的
+位置，为电机起动做好准备。 
+
+--- PAGE 478 ---
+  
+ 
+ 
+ 478 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+25.1.5.2电机的外同步加速 
+确定了电机转子的初始位置后，由于此时定子绕组中的反电动势仍为零，所以必须人为
+的改变电机的外施电压和换相信号， 使电机由静止逐步加速运动， 这一过程称为外同步加速。
+对于不同的外施电压调整方法和换相信号调整方法，外同步加速可以划分为三类：换相信号
+频率不变，逐步增大外施电压使电机加速，称为恒频升压法。保持外施电压不变，逐渐增高换
+相信号的频率，使电机逐步加速,称为恒压升频法。在逐步增大外施电压的同时，增高换相的
+频率，称为升频升压法。 
+25.1.5.3电机运行状态的转换 
+各个方法都有其优点和缺点。如升频升压法是人为地给电机施加一个由低频到高频不断
+加速的可控同步切换信号，而且电压也在不断地增加。通过调整电机换相频率，即可调整电机
+起动的速度。调整方法比较简单。但是这个过程比较难实现，切换信号的频率的选择要根据电
+机的极对数和其它参数来确定，太低电机无法加速，太高电机转速达不到会有噪声甚至无法
+启动，算法比较困难。无论哪种方法,该过程都是在未检测到反电动势信号时进行，因此对于
+控制系统来说，此段电机控制是盲区。参数在调试好的时候，可以快速切换至正常运行状态;
+而参数不理想时，电流可能不稳甚至电机会抖动。因此，在应用中，应根据电机及负载特性设
+定合理的升速曲线，并在尽可能短的时间内完成切换。 
+ 这一步是关键也是比较难实现的一步，有时软件或者硬件设计的不合理都可能导致起动
+失败。通常是采用估算的方式来选择切换速度。通过上面的分析可知，无位置传感器无刷直流
+电机控制系统的难点就是加速及切换阶段，当电机顺利起动后，就可以对电机调速操作。其
+中，无位置传感器无刷直流电机和有位置传感器电机调速原理一致。但由于无感三段式起动
+过程，转子位置检测无效，因此，对电机进行的速度 PID 闭环控制，需在电机起动顺利完成
+后进行。 
+至此，我们可以得到一个无感驱动的整体框图： 
+ 
+图 25.1.5.3.1 无感驱动的整体框图 
+25.2 硬件设计 
+1、例程功能 
+⚫ 本实验使用无刷电机接口一连接无刷电机驱动板 
+⚫ 当按下 KEY0一次电机正转，按一次 KEY1电机反转，按下 KEY2则停止旋转。 
+⚫ LED0作为程序运行状态指示灯，闪烁周期 200ms。 
+
+
+--- PAGE 479 ---
+  
+ 
+ 
+ 479 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+2、硬件资源 
+1）LED灯：LED0 – PE0 
+2）独立按键 
+    KEY0 – PE2 
+ KEY1 – PE3 
+ KEY2 – PE4 
+3）定时器：   
+ TIM1_CH1：PA8 
+ TIM1_CH2：PA9 
+ TIM1_CH3：PA10 
+   IO：PB13\14\15 
+   使能引脚：SHDN: PF10 
+4）过零信号检测引脚 
+过零 U相 – PH10 
+过零 V相 – PH11 
+过零 W相 – PH12 
+5）无刷电机 
+6）无刷电机驱动板 
+7）12-60V的 DC 电源 
+3、原理图 
+ 
+图 25.2.1 无刷电机接口 1原理图 
+ 接口涉及的 IO如下。 
+直流无刷驱动板 IO口 
+驱动板 U 相 PA8、PB13 
+驱动板 V 相 PA9、PB14 
+驱动板 W相 PA10、PB15 
+过零 U相 PH10 
+过零 V相 PH11 
+过零 W相 PH12 
+输出使能 PF10 
+表 25.2.1 无刷相关 IO口说明 
+
+
+--- PAGE 480 ---
+  
+ 
+ 
+ 480 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+ 驱动板和开发板连接只需要使用排线连接即可，电机与驱动板通过接线端子进行连接，
+实物连接如下。另外需要将 JP3跳线帽连接 H&Z和 ZERO。 
+ 
+图 25.2.2 开发板&驱动板连接图 
+25.3 程序设计 
+25.3.1 无刷电机无感控制的配置步骤  
+1）实现电机基本驱动 
+ 实现电机的基础驱动函数，启停、6步换向组合等等 
+2）预定位 
+ 固定转子在某一位置，然后以一定的速度按顺序换向旋转，实现方波启动 
+3）过零处理函数 
+ 过滤尖峰电压，判断过零信号发生改变，延迟计数，当延迟 30°之后开始换相 
+4）编写中断服务函数 
+ 定时调用过零控制函数 
+
+
+--- PAGE 481 ---
+  
+ 
+ 
+ 481 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+25.3.2 程序流程图 
+Aa
+开始
+系统级别的初始化：
+HAL库、系统时钟和
+延时函数初始化
+用户初始化：
+LED灯和按键初始化
+定时器1初始化
+获取键值
+键值是否为0？
+KEY0按下 KEY1按下 KEY2按下
+无刷电机正转 无刷电机反转 停止旋转 延时
+是否
+是 是 是
+否 否 否
+获取键值
+延时200ms
+LED0闪烁
+ 
+图 25.2.2.1 无刷电机基本控制流程图 
+25.3.3 程序解析 
+这里我们只讲解关于无感驱动的核心代码， 首先是过零控制函数， 在源文件zero_ctr.c中，
+内容如下： 
+/** 
+ * @brief       实现定位并以一定速度旋转之后，切换至过零控制 
+ * @param       无 
+ * @retval      无 
+ */ 
+void zero_ctr_loop(void) 
+{ 
+    if(g_bldc_motor1.run_flag == RUN) 
+    { 
+        switch(g_zero_ctr_status) 
+        { 
+            case 0:       /* 定位：固定一相*/ 
+            { 
+     /* 启动速度不可太快，否则容易过流 */ 
+                vvvf_sp.Voilage_Ref = (uint16_t)(MAX_PWM_DUTY/20);   
+                g_bldc_motor1.pwm_duty = vvvf_sp.Voilage_Ref; 
+                m1_uhvl();                        /* U+V- */ 
+                delay_temp = 0; 
+                vvvf_sp.Freq_T_Ref = 1100;     /* 初始延迟时间为：55*1100us */ 
+                g_zero_ctr_status = 1;         /* 切换至延迟计数 */ 
+                count_i = 0; 
+                switch_hallless = 0; 
+                vvvf_sp.Count = 0; 
+
+--- PAGE 482 ---
+  
+ 
+ 
+ 482 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+            } 
+            break; 
+            case 1:/*定时延迟*/ 
+            { 
+                delay_temp++; 
+                if(delay_temp >= vvvf_sp.Freq_T_Ref) 
+                { 
+                    delay_temp = 0; 
+                    g_zero_ctr_status = 2;   /* 切换至换相操作 */ 
+                } 
+#if (DRIVE_MODE)                                /* 过零闭环控制 为0 开环控制 */ 
+                switch_hallless = hallless_sw();/* 检测过零信号 稳定后切换至闭环 */ 
+             
+                if (switch_hallless == 1) 
+                { 
+                    g_zero_ctr_status = 3; 
+                } 
+#endif 
+            } 
+            break; 
+            case 2:                              /* 加速换相（提高换向频率）*/ 
+            { 
+                vvvf_sp.Freq_T_Ref -= vvvf_sp.Freq_T_Ref/15+1;/*改变换向频率 */ 
+                vvvf_sp.Count++; 
+                change_voltage();            /* 改变换向所需电压 */ 
+                if(vvvf_sp.Freq_T_Ref < 180) 
+                { 
+                    vvvf_sp.Freq_T_Ref = 180;  /* 固定次频率（延迟时间） */ 
+                    g_zero_ctr_status = 1;     /* 切换至延迟计数 */ 
+                } 
+                else 
+                { 
+                    g_zero_ctr_status = 1;  /* 切换至延迟计数 */ 
+                } 
+                vvvf_sp.VvvF_Count++;       /* 换向计数 */ 
+ 
+                if(vvvf_sp.VvvF_Count == 6) 
+                { 
+                    vvvf_sp.VvvF_Count = 0; 
+                } 
+                anwerfen_sw(); 
+            } 
+            break; 
+            case 3: 
+            { 
+                hallless_sw();                   /* 切换至闭环过零检测状态 */ 
+            } 
+            break; 
+            default: break; 
+        } 
+    } 
+    else if(g_bldc_motor1.run_flag == STOP) 
+    { 
+        zero_ctr_init(); 
+    } 
+} 
+ 首先初始状态标志位 g_zero_ctr_status为 0，此时使能旋转的话会进入 case 0，这时程序
+默认给 UV相通电，实现转子定位，然后下一次进入时切换到case 1，经过延迟后切换到 case 
+2，在这里将变量 vvvf_sp.Freq_T_Ref 递减，实现增频，通过函数 change_voltage 实现增压，
+即实现了升频升压法。之后逐渐加速，再回到状态1 进行延迟，直至检测到稳定的过零信号，
+最后切换到状态 3，调用函数 hallless_sw实现过零控制。接着看下函数 hallless_sw的内容： 
+uint8_t hallless_sw(void) 
+{ 
+
+--- PAGE 483 ---
+  
+ 
+ 
+ 483 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+    count_j++;/* 运行过程时间计数 18K 的中断频率为单位 */ 
+    /* 过零信号滤波 */ 
+    hallless_three.Queue_Status[0] = hallless_three.Queue_Status[0] << 1; 
+    hallless_three.Queue_Status[1] = hallless_three.Queue_Status[1] << 1; 
+    hallless_three.Queue_Status[2] = hallless_three.Queue_Status[2] << 1; 
+    /* 检测过零点 */ 
+hallless_three.Queue_Status[0] |= HAL_GPIO_ReadPin(HALL1_TIM_CH1_GPIO,  
+HALL1_TIM_CH1_PIN); /* U 相过零点 */ 
+hallless_three.Queue_Status[1] |= HAL_GPIO_ReadPin(HALL1_TIM_CH2_GPIO,  
+HALL1_TIM_CH2_PIN); /* V 相过零点 */ 
+hallless_three.Queue_Status[2] |= HAL_GPIO_ReadPin(HALL1_TIM_CH3_GPIO,  
+HALL1_TIM_CH3_PIN); /* W 相过零点 */ 
+    /* 过零信号U */ 
+    hallless_three.Filter_Math = hallless_three.Queue_Status[0] & FILTER_LONG; 
+    if (hallless_three.Filter_Math == FILTER_LONG) 
+    { 
+        hallless_three.QFilter_Status[0] = 1; 
+ 
+    } 
+    else if (hallless_three.Filter_Math == 0x00) 
+    { 
+        hallless_three.QFilter_Status[0] = 0; 
+    } 
+    else 
+    { 
+        hallless_three.Filter_Count++; 
+        return 0; 
+    } 
+    /* 过零信号V */ 
+    hallless_three.Filter_Math = hallless_three.Queue_Status[1] & FILTER_LONG; 
+    if (hallless_three.Filter_Math == FILTER_LONG) 
+    { 
+        hallless_three.QFilter_Status[1] = 1; 
+    } 
+    else if (hallless_three.Filter_Math == 0x00) 
+    { 
+        hallless_three.QFilter_Status[1] = 0; 
+    } 
+    else 
+    { 
+        hallless_three.Filter_Count++; 
+        return 0; 
+    } 
+    /* 过零信号W */ 
+    hallless_three.Filter_Math = hallless_three.Queue_Status[2] & FILTER_LONG; 
+    if (hallless_three.Filter_Math == FILTER_LONG) 
+    { 
+        hallless_three.QFilter_Status[2] = 1; 
+    } 
+    else if (hallless_three.Filter_Math == 0x00) 
+    { 
+        hallless_three.QFilter_Status[2] = 0; 
+    } 
+    else 
+    { 
+        hallless_three.Filter_Count++; 
+        return 0; 
+    } 
+    /******************* 速度计算 ********************/ 
+    hallless_three.Filter_Edge = uemf_edge(hallless_three.QFilter_Status[0]); 
+ 
+    if (hallless_three.Filter_Edge == 0) /* 统计过零信号的高电平时间 */ 
+    { 
+        /* 延迟30°换相，因为硬件上低通滤波器和软件延迟的原因，实际延迟角度需小于30° 
+
+--- PAGE 484 ---
+  
+ 
+ 
+ 484 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+        最优解可以通过示波器确定。通过PE1 查看实际延迟角度 */ 
+        if (count_i >= 4)  /* 稳定检测到过零信号才对速度进行测量 */ 
+        { 
+            if (g_bldc_motor1.dir == CCW) 
+                hallless_three.Speed_RPM = ((uint32_t)SPEED_COEFF / count_j); 
+            else 
+                hallless_three.Speed_RPM = -((uint32_t)SPEED_COEFF / count_j); 
+ 
+            FirstOrderRC_LPF(g_bldc_motor1.speed, hallless_three.Speed_RPM, 
+0.2379); 
+        } 
+ 
+        hallless_three.Filter_Delay = count_j / 6;   /* 30°所需时间 */ 
+        hallless_three.Filter_Count = 0; 
+        count_j = 0; 
+        count_i++;                              /* 捕捉过零点，累计次数 */ 
+    } 
+ 
+    if (hallless_three.Filter_Edge == 1) 
+    { 
+        hallless_three.Filter_Count = 0; 
+        count_j = 0; 
+    } 
+ 
+    if (hallless_three.Filter_Edge == 2)    /* 过零信号没变化 */ 
+    { 
+        hallless_three.Filter_Count++;       /* 不换相时间累计 超时则判定速度为0 */ 
+ 
+        if (hallless_three.Filter_Count > 15000) 
+        { 
+            hallless_three.Filter_Count = 0; 
+            hallless_three.Speed_RPMF = 0;   /* 超时换向 判定为停止 速度为0 */ 
+        } 
+    } 
+    /********************* 过零控制 ***********************/ 
+    if (count_i >= 4)         /* 稳定检测到过零信号并旋转2 圈之后进入*/ 
+    { 
+        count_i = 4; 
+        edge_flag++;         
+        if (edge_flag >= 2) 
+        { 
+            edge_flag = 2; 
+            hallless_three.Hallless_State = hallless_three.QFilter_Status[0] |  
+   (hallless_three.QFilter_Status[1] << 1) |  
+   (hallless_three.QFilter_Status[2] << 2);    /* 获取过零信号组合 */ 
+    /* 检测到过零信号发生改变，但不立即换向 开始过零计时*/ 
+            if (hallless_three.Hallless_State !=         
+   hallless_three.OldHallless_State)       
+            { 
+                hallless_three.Filter_Count_All++; 
+            } 
+            /*********** 调试延迟30°的时间之后，执行换相 **************/ 
+            if (hallless_three.Filter_Count_All >=  
+   (hallless_three.Filter_Delay))       /* 等延迟30°时间之后 在进行换相 */ 
+            {                 
+                hallless_three.Filter_Count_All = 0; 
+     /* 在次确认是否检测到过零信号发生改变，是的话立即换相 */ 
+                if (hallless_three.Hallless_State !=      
+    hallless_three.OldHallless_State)   
+                { 
+                    if (g_bldc_motor1.dir == CCW) 
+                    { 
+                        g_bldc_motor1.pos--;     /* 电机位置计数 */ 
+     /* 根据过零信号组合值，导通对应相的上下桥臂 */ 
+
+--- PAGE 485 ---
+  
+ 
+ 
+ 485 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+                        pfunclist_m1[hallless_three.Hallless_State - 1]();               
+                    } 
+                    else 
+                    { 
+                        g_bldc_motor1.pos++;    /* 电机位置计数 */ 
+     /* 根据过零信号组合值，导通对应相的上下桥臂 */ 
+                        pfunclist_m2[hallless_three.Hallless_State - 1]();               
+                    } 
+                } 
+                hallless_three.OldHallless_State =  
+     hallless_three.Hallless_State ; 
+            } 
+        } 
+        return 1; 
+    } 
+    else 
+        return 0; 
+} 
+ 该函数实现了过零信号控制，首先将采集到的过零信号进行滤波，防止换向产生的尖峰
+电压带来的干扰，接着通过读取过零信号组合值进行换向控制，注意读取到过零信号组合值
+时不是立即换相，而是需要延迟 30°电角度的时间在进行换相。这样就可以实现电机的无感
+过零控制了。 
+ 在中断回调函数里只需定时调用过零控制函数即可，中断回调函数如下： 
+/** 
+ * @brief       定时器中断回调 
+ * @param       无 
+ * @retval      无 
+ */ 
+void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) 
+{ 
+    if(htim->Instance == ATIM_TIMX_PWM)/* 55us */ 
+    { 
+#ifdef H_PWM_L_ON 
+        zero_ctr_loop(); 
+#endif 
+    } 
+} 
+ 主函数内容同六步换相类似，通过按键控制无刷电机的正反转及停止，具体函数内容如
+下： 
+int main(void) 
+{ 
+    uint8_t key,t; 
+    char buf[32]; 
+ 
+    HAL_Init();                               /* 初始化HAL 库 */ 
+    sys_stm32_clock_init(336, 8, 2, 7);     /* 设置时钟,168Mhz */ 
+    delay_init(168);                          /* 延时初始化 */ 
+    usart_init(115200);                       /* 串口初始化为115200 */ 
+    led_init();                               /* 初始化LED */ 
+    key_init();                               /* 初始化按键 */ 
+    lcd_init();                               /* 初始化LCD */ 
+    bldc_init(168000/18-1,0); 
+    bldc_ctrl(MOTOR_1,CW,1000);       /* 初始无刷电机接口1 速度 */ 
+ 
+    g_point_color = WHITE; 
+    g_back_color  = BLACK; 
+    lcd_show_string(10,10,200,16,16,"BLDC Motor Test",g_point_color); 
+    lcd_show_string(10,30,200,16,16,"KEY0:Step++",g_point_color); 
+    lcd_show_string(10,50,200,16,16,"KEY1:Step--",g_point_color); 
+    lcd_show_string(10,70,200,16,16,"KEY2:Stop",g_point_color); 
+ 
+    while (1) 
+
+--- PAGE 486 ---
+  
+ 
+ 
+ 486 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+    { 
+        t++; 
+        if(t % 20 == 0) 
+        { 
+            sprintf(buf,"PWM_Duty:%.1f%%",(float)((g_bldc_motor1.pwm_duty/ 
+MAX_PWM_DUTY)*100)); /* 显示控制PWM 占空比 */ 
+            lcd_show_string(10,110,200,16,16,buf,g_point_color); 
+            LED0_TOGGLE();                  /* LED0(红灯) 翻转 */ 
+        } 
+ 
+        key = key_scan(0); 
+        if(key == KEY0_PRES)       /* 按下KEY0 开启电机 */ 
+        { 
+            g_bldc_motor1.dir=CCW; 
+            g_bldc_motor1.run_flag=RUN; /* 开启运行 */ 
+            start_motor1();    /* 开启运行 */ 
+        } 
+        if(key == KEY1_PRES)       /* 按下KEY1 开启电机 */ 
+        { 
+            g_bldc_motor1.dir=CW; 
+            g_bldc_motor1.run_flag=RUN; /* 开启运行 */ 
+            start_motor1();    /* 运行电机 */ 
+        } 
+        if(key == KEY2_PRES)       /* 按下KEY2 关闭电机 */ 
+        { 
+            stop_motor1();     /* 停机 */ 
+            g_bldc_motor1.run_flag=STOP; /* 标记停机 */ 
+            g_zero_ctr_status=0; 
+            g_bldc_motor1.pwm_duty=0; 
+        } 
+        delay_ms(10); 
+    } 
+} 
+25.4 下载验证 
+ 硬件连接好之后下载程序到开发板，点击按键 KEY0可以看到电机开始正向旋转，点击
+一次按键 KEY1则可以看到电机开始反向旋转，点击按键 KEY2则可以随时停止无刷电机。
+大家可以自己下载程序并点击按键测试效果。  
+
+--- PAGE 487 ---
+  
+ 
+ 
+ 487 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+第 26 章 无刷电机无感方波闭环控制 
+ 
+前面我们已经学会了无感方波的基本控制，本章将使用 PID 来实现无刷电机无感控制的
+速度闭环控制和速度+电流双闭环控制。 
+本章分为如下几个小节： 
+26.1 无感速度闭环控制 
+26.2 无感速度&电流双闭环控制 
+ 
+ 
+26.1 无感速度闭环控制 
+ 要实现速度闭环，首先需要先了解下无刷无感驱动的测速原理，这样才可以知道当前转
+速是否符合我们的设定值。 
+26.1.1 无刷无感测速原理 
+ 无感测速原理与有感类似，有感通过霍尔信号测速，无感通过过零信号测速，两者输出的
+波形一致。当转子只有一对级时，电机旋转一圈，每一相都会出现两次过零点，只需检测其中
+一相过零信号高电平持续时间，即可求出旋转一圈所需时间。详情可以回顾下24.1.1小节。 
+26.1.2 硬件设计 
+1、例程功能 
+⚫ 本实验以电机开发板的直流有刷/无刷电机驱动接口 1 为例。  
+⚫ 当按键 0按下，就增大目标速度值；当按键1 按下，就减小目标速度值。目标速度的绝对
+值大小决定电机的速度，它的正负决定电机的正反转方向。按下按键 2 则马上停止电机。 
+⚫ 屏幕显示按键功能、 占空比、 目标转速以及实际转速以及显示无刷电机电压、 电流和温度、
+速度等等信息。 
+⚫ 可通过串口 1即 USB_TTL接口连接正点原子 PID调试助手，查看 PID波形。 
+⚫ LED0闪烁指示程序运行。 
+2、硬件资源 
+1）LED灯：LED0 – PE0 
+2）独立按键 
+    KEY0 – PE2 
+ KEY1 – PE3 
+ KEY2 – PE4 
+3）定时器：   
+ TIM1_CH1：PA8 
+ TIM1_CH2：PA9 
+ TIM1_CH3：PA10 
+   IO：PB13\14\15 
+   使能引脚：SHDN: PF10 
+4）过零信号检测引脚 
+过零 U相 – PH10 
+过零 V相 – PH11 
+过零 W相 – PH12 
+5）无刷电机 
+6）无刷电机驱动板 
+
+--- PAGE 488 ---
+  
+ 
+ 
+ 488 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+7）12-60V的 DC 电源 
+8）ADC：ADC1_CH9：PB1 
+         ADC1_CH0：PA0 
+         ADC1_CH8：PB0 
+         ADC1_CH6：PA6 
+         ADC1_CH3：PA3 
+3、原理图 
+ 原理图部分和开环控制完全一致，这里就不重复叙述了，可以参考之前的章节。 
+26.1.3 程序设计 
+26.1.3.1 无刷电机无感速度闭环的配置步骤  
+1）电机基本驱动 
+ 实现电机的基础驱动函数，启停、6步换向组合、过零控制等等 
+2）初始化 ADC（保留） 
+ 初始化 ADC通道的 IO，设置 ADC工作方式、DMA等等 
+3）PID闭环控制实现 
+ 实现 PID的初始参数赋值、PID计算等等 
+4）上位机通信协议 
+ 编写上位机通信代码，可在上位机上实时显示当前速度与目标速度的波形变化 
+5）编写中断服务函数 
+ PWM中断用于无感驱动状态切换、换向控制、堵转检测、PID闭环控制等等 
+
+--- PAGE 489 ---
+  
+ 
+ 
+ 489 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+26.1.3.2 程序流程图 
+Aa
+开始
+系统级别的初始化：
+HAL库、系统时钟和
+延时函数初始化
+用户初始化：
+LED灯和按键初始化
+定时器1初始化
+获取键值
+键值是否为0？
+KEY0按下 KEY1按下 KEY2按下
+增加速度设定 减小速度设定 停止旋转 延时
+是否
+是 是 是
+否 否
+否
+获取键值
+延时200ms
+LED0闪烁
+初始化PID
+PID结构体初始值
+ 
+图 26.1.3.2.1 无刷电机无感速度闭环控制流程图 
+26.1.3.3 程序解析 
+这里我们只讲解核心代码，使用了 PID 闭环控制，因此需要 PID 部分的程序，计算过程
+一致，这里仅列出无感闭环的 PID部分参数，如下。 
+/*定义PID 参数相关宏*/ 
+#define  KP      0.05000f           /* P 参数*/ 
+#define  KI      0.00025f         /* I 参数*/ 
+#define  KD      0.000150f           /* D 参数*/ 
+#define SMAPLSE_PID_SPEED  40      /* 采样率 单位ms*/ 
+ 接着是定时器中断回调函数，在里边实现速度计算以及过零控制如下。 
+void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) 
+{ 
+    uint8_t i; 
+    static uint8_t times_count = 0;       /* 定时器时间记录 */ 
+    if(htim->Instance == ATIM_TIMX_PWM)  /* 55us */ 
+    { 
+        if(g_bldc_motor1.run_flag == RUN) 
+        { 
+            /******************* 三相电流采集 *******************/ 
+            for(i=0; i<3; i++) 
+            { 
+                adc_val_m1[i] = g_adc_val[i+2]; 
+
+--- PAGE 490 ---
+  
+ 
+ 
+ 490 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+                adc_amp[i] = adc_val_m1[i] –  
+    adc_amp_offset[i][ADC_AMP_OFFSET_TIMES]; 
+                if(adc_amp[i] < 0)   
+                    adc_amp_un[i] = 0;             /* 反电动势电压为悬空绕组直接清0  */ 
+                else if(adc_amp[i] >= 0)            /* 去除反电动势引起的负电流数据 */ 
+                    adc_amp_un[i] = adc_amp[i]; 
+            } 
+            /*运算母线电流（母线电流为任意两个有开关动作的相电流之和）*/ 
+            adc_amp_bus = (adc_amp_un[0] + adc_amp_un[1] +  
+   adc_amp_un[2])*ADC2CURT; 
+        } 
+#ifdef H_PWM_L_ON 
+        /* 过零控制 */ 
+        zero_ctr_loop(); 
+        /*************** 速度环PID 控制 *****************/ 
+    /* 具有一定速度（有速度测量说明已经进入过零闭环状态）后才能进入PID 闭环控制 */ 
+        if(g_bldc_motor1.run_flag == RUN && g_zero_ctr_status == 3) 
+        { 
+                temp_pwm1 = increment_pid_ctrl(&g_speed_pid,g_bldc_motor1.speed); 
+                FirstOrderRC_LPF(motor_pwm_s,temp_pwm1,0.085); 
+                /* 最低速度限制 */ 
+                if(motor_pwm_s < 0) 
+                { 
+                    /* 加速启动速度 */ 
+                    if(motor_pwm_s >= -600) 
+                        motor_pwm_s = -600; 
+                    g_bldc_motor1.pwm_duty = -motor_pwm_s; 
+                } 
+                else 
+                { 
+                    if(motor_pwm_s <= 600) 
+                        motor_pwm_s = 600; 
+                    g_bldc_motor1.pwm_duty = motor_pwm_s; 
+                } 
+        } 
+ 
+#endif 
+    } 
+    if(htim->Instance == TIM6) 
+    { 
+        /******************基准电压测量 ********************/ 
+        times_count++; 
+        if(g_bldc_motor1.run_flag == STOP) 
+        { 
+            uint8_t i; 
+            uint32_t avg[3] = {0,0,0}; 
+            adc_amp_offset[0][adc_amp_offset_p] = g_adc_val[2]; 
+            adc_amp_offset[1][adc_amp_offset_p] = g_adc_val[3]; 
+            adc_amp_offset[2][adc_amp_offset_p] = g_adc_val[4]; 
+            adc_amp_offset_p ++; 
+            NUM_CLEAR(adc_amp_offset_p,ADC_AMP_OFFSET_TIMES); 
+            for(i=0; i<ADC_AMP_OFFSET_TIMES; i++) 
+            { 
+                avg[0] += adc_amp_offset[0][i]; 
+                avg[1] += adc_amp_offset[1][i]; 
+                avg[2] += adc_amp_offset[2][i]; 
+            } 
+            for(i=0; i<3; i++) 
+            { 
+                avg[i] /= ADC_AMP_OFFSET_TIMES; 
+                adc_amp_offset[i][ADC_AMP_OFFSET_TIMES] = avg[i]; 
+            } 
+        } 
+        if(times_count == SMAPLSE_PID_SPEED) 
+        { 
+
+--- PAGE 491 ---
+  
+ 
+ 
+ 491 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+#if (LOCK_TAC==2) 
+            /********************* 堵塞处理 *******************/ 
+            if(g_bldc_motor1.locked_rotor==1)    /* 堵塞 */ 
+            { 
+                clc++; 
+                if(clc > 50)                         /* 延迟2s 后重新启动*/ 
+                { 
+                    clc = 0; 
+                    pid_init(); 
+                    stop_motor1(); 
+                    g_speed_pid.SetPoint = 400.0;  /* 400PRM */ 
+                    g_bldc_motor1.dir = CW;        /* 初始方向正转 */ 
+                    g_bldc_motor1.pwm_duty = 600;  /* 加速启动速度 */ 
+                    g_bldc_motor1.run_flag = RUN;  /* 开启运行 */ 
+                    start_motor1();                /* 运行电机 */ 
+                    g_bldc_motor1.locked_rotor = 0; 
+                    g_zero_ctr_status = 0;         /* 堵塞状态需要重新定位初始位置 */ 
+                } 
+            } 
+#endif 
+            times_count=0; 
+        } 
+    } 
+} 
+ 在中断回调函数里边同样会调用过零控制函数 zero_ctr_loop， 该函数内容与上节课完全一
+致，这里就不多赘述。主要来看下 PID 的控制环节，首先通过无感控制状态判断决定是否打
+开 PID 控制，当过零信号稳定就会进入 PID 控制，首先通过过零信号计算得出的电机转速，
+接着将电机转速进行滤波， 然后带入PID计算， 经过限幅将PWM带入到下一次中断时启用。
+这里我们还在中断中加上了堵转处理， 当电机因意外或过流导致停机时， 当堵转时间超过2s，
+此时会重新初始化 PID并以 400RPM的初始速度重新开启电机旋转。 
+ main函数主要是通过按键设定闭环的目标速度值，内容如下。 
+int main(void) 
+{ 
+    uint8_t key,t; 
+    char buf[32]; 
+    int16_t pwm_duty_temp=0; 
+    float current[3]= {0.0f}; 
+    float current_lpf[4]= {0.0f}; 
+    uint16_t strar_sf=0;/* 启动速度标识 */ 
+    uint8_t display_motor_offest=0; 
+     
+    HAL_Init();                               /* 初始化HAL 库 */ 
+    sys_stm32_clock_init(336, 8, 2, 7);    /* 设置时钟,168Mhz */ 
+    delay_init(168);                          /* 延时初始化 */ 
+    usart_init(115200);                       /* 串口初始化为115200 */ 
+    led_init();                               /* 初始化LED */ 
+    key_init();                               /* 初始化按键 */ 
+    lcd_init();                               /* 初始化LCD */ 
+    bldc_init(168000/18-1,0); 
+    bldc_ctrl(MOTOR_1,CW,1000);       /* 初始无刷电机接口1 速度 */ 
+    adc_nch_dma_init(); 
+    pid_init(); 
+     
+    g_point_color = WHITE; 
+    g_back_color  = BLACK; 
+    lcd_show_string(10,10,200,16,16,"BLDC Motor Test",g_point_color); 
+    lcd_show_string(10,30,200,16,16,"KEY0:Step++",g_point_color); 
+    lcd_show_string(10,50,200,16,16,"KEY1:Step--",g_point_color); 
+    lcd_show_string(10,70,200,16,16,"KEY2:Stop",g_point_color); 
+ 
+    while (1) 
+    { 
+
+--- PAGE 492 ---
+  
+ 
+ 
+ 492 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+        t++; 
+        if(t % 20 == 0) 
+        { 
+            sprintf(buf,"SetSpeed:%4d   ",(int16_t)(*User_SetPoint));     
+/* 显示设置速度 */ 
+            lcd_show_string(10,110+display_motor_offest,200,16,16,buf, 
+g_point_color); 
+            sprintf(buf,"M1 speed:%4d   ",g_bldc_motor1.speed);  /* 显示转速 */ 
+            lcd_show_string(10,130+display_motor_offest,200,16,16,buf, 
+g_point_color); 
+            sprintf(buf,"M1 pos:%4d ",g_bldc_motor1.pos);     /* 显示测量速度 */ 
+            lcd_show_string(10,150+display_motor_offest,200,16,16,buf, 
+g_point_color); 
+            sprintf(buf,"PWM_Duty:%.1f%%",(float)((g_bldc_motor1.pwm_duty/ 
+(float)MAX_PWM_DUTY)*100)); /* 显示控制PWM 占空比 */ 
+            lcd_show_string(10,170+display_motor_offest,200,16,16,buf, 
+g_point_color);       
+            LED0_TOGGLE();                        /* LED0(红灯) 翻转 */ 
+            
+            if(g_bldc_motor1.run_flag==STOP)  /* 停机的电流显示 */ 
+            { 
+                current_lpf[0]=0; 
+                current_lpf[1]=0; 
+                current_lpf[2]=0; 
+            } 
+            current[0]=adc_amp_un[0]* ADC2CURT;/* U */ 
+            current[1]=adc_amp_un[1]* ADC2CURT;/* V */ 
+            current[2]=adc_amp_un[2]* ADC2CURT;/* W */ 
+             
+            /* 一阶数字滤波 滤波系数0.1 用于显示 */ 
+            FirstOrderRC_LPF(current_lpf[0],current[0],0.1f); 
+            FirstOrderRC_LPF(current_lpf[1],current[1],0.1f); 
+            FirstOrderRC_LPF(current_lpf[2],current[2],0.1f); 
+            FirstOrderRC_LPF(current_lpf[3],adc_amp_bus,0.1f); 
+            sprintf(buf,"Amp U:%.3fmA ",(float)current_lpf[0]); 
+            lcd_show_string(10,230,200,16,16,buf,g_point_color); 
+            sprintf(buf,"Amp V:%.3fmA ",(float)current_lpf[1]); 
+            lcd_show_string(10,250,200,16,16,buf,g_point_color); 
+            sprintf(buf,"Amp W:%.3fmA ",(float)current_lpf[2]); 
+            lcd_show_string(10,270,200,16,16,buf,g_point_color); 
+            sprintf(buf,"Amp Bus:%.3fmA ",(float)adc_amp_bus); 
+            lcd_show_string(10,290,200,16,16,buf,g_point_color); 
+        } 
+ 
+        key = key_scan(0); 
+        if(key == KEY0_PRES) 
+        { 
+            step_up(); 
+        } 
+        if(key == KEY1_PRES)              /* 按下KEY1 开启电机 */ 
+        { 
+            step_down();    
+        } 
+        if(key == KEY2_PRES)               /* 按下KEY2 关闭电机 */ 
+        { 
+            stop_motor1();     /* 停机 */ 
+            g_bldc_motor1.run_flag=STOP; /* 标记停机 */ 
+            g_bldc_motor1.pwm_duty=0; 
+            pid_init();        /* 初始化PID */ 
+            clc=0;      /* 清零等待时间 */ 
+        } 
+        delay_ms(10); 
+    } 
+} 
+
+--- PAGE 493 ---
+  
+ 
+ 
+ 493 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+void step_up(void) 
+{ 
+    g_bldc_motor1.run_flag=RUN; /* 开启运行 */ 
+    start_motor1();    /* 开启运行 */ 
+    if(g_bldc_motor1.dir==CW&&*User_SetPoint==0) 
+    { 
+        g_bldc_motor1.dir=CCW; 
+    } 
+    *user_setpoint+=400;  /* 逆时针旋转下递增 */ 
+    if(*user_setpoint==0) 
+    { 
+        stop_motor1();   /* 开启运行 */ 
+        g_bldc_motor1.run_flag=STOP;/* 标记停机 */ 
+        g_bldc_motor1.pwm_duty=0; 
+        pid_init();         /* 初始化PID */ 
+        g_bldc_motor1.speed=0; 
+        motor_pwm_s=0; 
+    } 
+    if(*user_setpoint>=3200) /* 最高不超过3200prm */ 
+    { 
+        *user_setpoint=3200; 
+    } 
+    debug_data_temp=*user_setpoint; 
+} 
+void step_down(void) 
+{ 
+    g_bldc_motor1.run_flag=RUN; /* 开启运行 */ 
+    start_motor1();    /* 开启运行 */ 
+    if(g_bldc_motor1.dir==CCW&&*user_setpoint==0) 
+    { 
+        g_bldc_motor1.dir=CW; 
+    } 
+    *user_setpoint-=400;  /* 逆时针旋转下递增 */ 
+    if(*user_setpoint==0) 
+    { 
+        stop_motor1();   /* 开启运行 */ 
+        g_bldc_motor1.run_flag=STOP;/* 标记停机 */ 
+        g_bldc_motor1.pwm_duty=0; 
+ 
+        pid_init();         /* 初始化PID */ 
+        g_bldc_motor1.speed=0; 
+        motor_pwm_s=0; 
+    } 
+    if(*user_setpoint<=-3200) /* 最高不超过3200prm */ 
+    { 
+        *user_setpoint=-3200; 
+    } 
+    debug_data_temp=*user_setpoint; 
+} 
+ 无感闭环切换方向时还需跳出 PID 过程，重新建立稳定的无感旋转过程，然后再次进入
+PID 控制，因此按键控制逻辑相对多一点，并且 PID 还需要重新初始化，防止变量没有清零
+造成失控的现象。 
+26.1.4 下载验证 
+下载代码后， 可以看到LED0在闪烁， 说明程序已经正常在跑了，LCD上显示按键功能、
+占空比以及电机速度信息和显示程序计算的电压、电流等信息，当我们按下KEY0，目标速度
+将增大；按下 KEY1，目标速度将减小；按下 KEY2，电机将停止。目标速度为正数时，电机
+正转， 反之电机反转。 我们再打开PID调试助手 （注意接上串口 1的 USB_TTL连接至电脑），
+选择对应的串口端口，接着勾选通道 1和 2，点击“开始”按钮，即可开始显示波形，如下图
+26.1.4.1，大家可以自己下载程序并点击按键测试效果。 
+
+--- PAGE 494 ---
+  
+ 
+ 
+ 494 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+ 
+图 26.1.4.1 PID调节效果 
+ 图 26.1.4.1中，橙线代表目标速度，红线代表实际速度，当我们按下 KEY0，目标速度增
+大，橙线先发生变化，而红线（实际速度）会逐渐靠近橙线（目标速度）；按下 KEY1，目标
+速度将减小，曲线的变化同理；按下 KEY2，电机将停止，目标速度将为 0。 
+ 注意：1、本实验需要使用 USB 数据线连接开发板的串口 1 到电脑，并启动电机之后才
+会有波形变化；2、如果发现波形不对，请检查电机接线；3、PID系数并不是通用的，如果
+PID曲线不理想，大家需要根据自己的实际系统去调节 
+  
+
+
+--- PAGE 495 ---
+  
+ 
+ 
+ 495 
+ATK-DMF407 电机专题 
+正点原子 DMF407电机开发板专题教程 
+26.2 无感速度+电流双闭环控制 
+ 要实现无感的速度+电流双闭环控制，只需在速度环的基础上加上电流环部分即可。三相
+电流的采集已经在前面的课程（第 23 章）学习过了，所以下面我们直接进入代码实现。 
+26.2.1 硬件设计 
+1、例程功能 
+⚫ 本实验以电机开发板的直流有刷/无刷电机驱动接口 1 为例。 
+⚫ 通过 PID电流环的初始化设置转矩大小，即目标电流大小。目标电流越大，转矩越大。 
+⚫ 当按键 0 按下，就增大目标速度值；当按键 1 按下，就减小目标速度值。目标速度的绝
+对值大小决定电机的速度，它的正负决定电机的正反转方向。按下按键2则马上停止电机。 
+⚫ 屏幕显示按键功能、占空比、目标转速以及实际转速以及显示无刷电机电压、电流和温
+度、速度等等信息。 
+⚫ 可通过串口 1即 USB_TTL接口连接正点原子 PID调试助手，查看 PID波形。 
+⚫ LED0闪烁指示程序运行。 
+2、硬件资源 
+1）LED灯：LED0 – PE0 
+2）独立按键 
+    KEY0 – PE2 
+ KEY1 – PE3 
+ KEY2 – PE4 
+3）定时器：  
+ TIM1_CH1：PA8 
+ TIM1_CH2：PA9 
+ TIM1_CH3：PA10 
+   IO：PB13\14\15 
+   使能引脚：SHDN: PF10 
+4）过零信号检测引脚 
+过零 U相 – PH10 
+过零 V相 – PH11 
+过零 W相 – PH12 
+5）无刷电机 
+6）无刷电机驱动板 
+7）12-60V的 DC 电源 
+8）ADC：ADC1_CH9：PB1 
+         ADC1_CH0：PA0 
+         ADC1_CH8：PB0 
+         ADC1_CH6：PA6 
+         ADC1_CH3：PA3 

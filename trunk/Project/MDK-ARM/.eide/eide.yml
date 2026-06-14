@@ -1,0 +1,211 @@
+version: "4.1"
+name: Color_Filter_Turntable
+type: ARM
+deviceName: STM32F407IG
+packDir: .pack/Keil/STM32F4xx_DFP.1.0.8
+srcDirs: []
+virtualFolder:
+  name: <virtual_root>
+  files: []
+  folders:
+    - name: Application
+      files:
+        - path: ../../main.c
+        - path: ../../app/app_main.c
+        - path: ../../protocol/protocol_main.c
+        - path: ../../control/control_main.c
+        - path: ../../motor/motor_main.c
+        - path: ../../encoder/encoder_main.c
+        - path: ../../sensor/sensor_main.c
+        - path: ../../safety/safety_main.c
+        - path: ../../bsp/bsp_main.c
+        - path: ../../usb/usbd_user_cdc_0.c
+        - path: ../../common/common_utils.c
+      folders: []
+    - name: Headers
+      files:
+        - path: ../../app/app_main.h
+        - path: ../../protocol/protocol_main.h
+        - path: ../../control/control_main.h
+        - path: ../../motor/motor_main.h
+        - path: ../../encoder/encoder_main.h
+        - path: ../../sensor/sensor_main.h
+        - path: ../../safety/safety_main.h
+        - path: ../../bsp/bsp_main.h
+        - path: ../../common/common_types.h
+        - path: ../../common/common_config.h
+        - path: ../../common/common_error.h
+        - path: ../../common/common_utils.h
+      folders: []
+    - name: Device
+      files:
+        - path: ../../RTE/Device/STM32F407IG/RTE_Device.h
+        - path: ../../RTE/Device/STM32F407IG/system_stm32f4xx.c
+        - path: ../../RTE/Device/STM32F407IG/startup_stm32f40_41xxx.s
+      folders: []
+    - name: Middleware
+      files:
+        - path: ../../RTE/RTE_Components.h
+        - path: ../../RTE/CMSIS/RTX_Conf_CM.c
+        - path: ../../RTE/USB/USBD_Config_0.c
+        - path: ../../RTE/USB/USBD_Config_CDC_0.h
+        - path: .pack/Keil/STM32F4xx_DFP.1.0.8/RTE_Driver/GPIO_STM32F4xx.c
+        - path: .pack/Keil/STM32F4xx_DFP.1.0.8/RTE_Driver/OTG_FS_STM32F4xx.c
+        - path: .pack/Keil/STM32F4xx_DFP.1.0.8/RTE_Driver/USBD_FS_STM32F4xx.c
+        - path: C:\Keil_v5\ARM\Pack\ARM\CMSIS\4.2.0\CMSIS_RTX\LIB\ARM\RTX_CM4.lib
+        - path: C:\Keil_v5\ARM\Pack\Keil\MDK-Middleware\6.2.0\USB\Lib\ARM\USB_CM3_L.lib
+      folders: []
+dependenceList: []
+outDir: build
+miscInfo:
+  uid: dfb97c90d4877cb9b4b70cc150c5881d
+targets:
+  STM32F407 Flash:
+    cppPreprocessAttrs:
+      defineList:
+        - STM32F407xx
+        - STM32F40_41xxx
+        - HSE_VALUE=8000000
+      incList:
+        - .
+        - ../..
+        - ../../cmsis_driver_legacy
+        - ../../app
+        - ../../protocol
+        - ../../control
+        - ../../motor
+        - ../../encoder
+        - ../../sensor
+        - ../../safety
+        - ../../bsp
+        - ../../common
+        - ../../usb
+        - ../../RTE
+        - ../../RTE/CMSIS
+        - ../../RTE/USB
+        - ../../RTE/Device/STM32F407IG
+        - .pack/Keil/STM32F4xx_DFP.1.0.8/Device/Include
+        - .pack/Keil/STM32F4xx_DFP.1.0.8/RTE_Driver
+        - C:/Keil_v5/ARM/Pack/Keil/MDK-Middleware/6.2.0/USB/Include
+        - C:/Keil_v5/ARM/Pack/ARM/CMSIS/4.2.0/CMSIS_RTX/INC
+        - C:/Keil_v5/ARM/Pack/ARM/CMSIS/4.2.0/CMSIS/Include
+        - .cmsis/include
+        - RTE/_STM32F407 Flash
+      libList: []
+    excludeList: []
+    settings: {}
+    toolchain: AC5
+    toolchainConfigMap:
+      AC5:
+        archExtensions: ""
+        cpuType: Cortex-M4
+        floatingPointHardware: single
+        options:
+          version: 4
+          afterBuildTasks: []
+          asm-compiler:
+            defines: []
+          beforeBuildTasks: []
+          c/cpp-compiler:
+            CXX_FLAGS: --diag_suppress=1 --diag_suppress=1295
+            C_FLAGS: --diag_suppress=1 --diag_suppress=1295
+            c99-mode: true
+            one-elf-section-per-function: true
+            optimization: level-0
+            warnings: unspecified
+          global:
+            output-debug-info: enable
+            use-microLIB: true
+          linker:
+            $outputTaskExcludes:
+              - .bin
+            output-format: elf
+            ro-base: "0x08000000"
+            rw-base: "0x20000000"
+            xo-base: ""
+        scatterFilePath: ""
+        storageLayout:
+          RAM:
+            - id: 1
+              isChecked: false
+              mem:
+                size: "0x0"
+                startAddr: "0x0"
+              noInit: false
+              tag: RAM
+            - id: 2
+              isChecked: false
+              mem:
+                size: "0x0"
+                startAddr: "0x0"
+              noInit: false
+              tag: RAM
+            - id: 3
+              isChecked: false
+              mem:
+                size: "0x0"
+                startAddr: "0x0"
+              noInit: false
+              tag: RAM
+            - id: 1
+              isChecked: true
+              mem:
+                size: "0x20000"
+                startAddr: "0x20000000"
+              noInit: false
+              tag: IRAM
+            - id: 2
+              isChecked: false
+              mem:
+                size: "0x10000"
+                startAddr: "0x10000000"
+              noInit: false
+              tag: IRAM
+          ROM:
+            - id: 1
+              isChecked: false
+              isStartup: false
+              mem:
+                size: "0x0"
+                startAddr: "0x0"
+              tag: ROM
+            - id: 2
+              isChecked: false
+              isStartup: false
+              mem:
+                size: "0x0"
+                startAddr: "0x0"
+              tag: ROM
+            - id: 3
+              isChecked: false
+              isStartup: false
+              mem:
+                size: "0x0"
+                startAddr: "0x0"
+              tag: ROM
+            - id: 1
+              isChecked: true
+              isStartup: true
+              mem:
+                size: "0x100000"
+                startAddr: "0x8000000"
+              tag: IROM
+            - id: 2
+              isChecked: false
+              isStartup: false
+              mem:
+                size: "0x0"
+                startAddr: "0x0"
+              tag: IROM
+        useCustomScatterFile: false
+    uploadConfigMap:
+      JLink:
+        baseAddr: ""
+        bin: ""
+        cpuInfo:
+          cpuName: "null"
+          vendor: "null"
+        otherCmds: ""
+        proType: 1
+        speed: 8000
+    uploader: JLink

@@ -1,0 +1,51 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Workspace metadata
+**/.settings/
+**/.eide/log/
+**/.eide.usr.ctx.json
+**/.lock
+
+# IDE user files
+**/.vscode/launch.json
+**/*.uvoptx
+**/*.uvgui.*
+
+# Build outputs
+**/build/
+**/Build/
+**/Debug/
+**/Release/
+**/Listings/
+**/List/
+**/Objects/
+**/obj/
+**/bin/
+**/out/
+**/_Output/
+
+# Keil / ARM temporary files
+**/*.bak
+**/*.dep
+**/*.d
+**/*.o
+**/*.crf
+**/*.lst
+**/*.map
+**/*.axf
+**/*.hex
+**/*.bin
+**/*.lib
+
+# Package caches
+**/.pack/
+
+# Exclude large binary reference docs from DOC directories
+**/DOC/**/*.pdf
+**/*.IntLib
+
+# Logs
+*.log
